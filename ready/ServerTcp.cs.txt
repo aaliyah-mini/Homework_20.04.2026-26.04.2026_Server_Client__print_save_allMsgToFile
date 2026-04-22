@@ -1,0 +1,187 @@
+
+// Сервер
+
+
+
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+
+class ServerTcp
+{
+    static List<ConnectedClientInfo> clients = new List<ConnectedClientInfo>();
+    static List<MessageRecord> allClientsMessages = new List<MessageRecord>();
+
+    class ConnectedClientInfo
+    {
+        public Socket socket;
+        public Thread thread;
+        public string login;
+    }
+
+
+    class MessageRecord
+    {
+        public string login;
+        public string messageNew;
+        public DateTime ReceivedDate;
+
+        public MessageRecord(string login, string message)
+        {
+            this.login = login;
+            messageNew = message;
+            ReceivedDate = DateTime.Now;
+        }
+    }
+
+
+    static void Main()
+    {
+        Console.InputEncoding = Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Console.WriteLine($"\n-= Server project =-\n\n");
+
+        // загружаем все ранее полученные сообщения от клиентов из файла
+        LoadClientsMsgTXT();
+
+        // сервер ожидает подключение от любого АЙПИ и под 8888 портом
+        IPEndPoint serverEndPoint = new IPEndPoint(IPAddress.Any, 8888);
+
+        // создает сокет сервера (к нему у нас будут подключаться)
+        Socket serverSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+
+        // направляем (связываем) подключение к сети с сокетом (сервером)
+        serverSocket.Bind(serverEndPoint);
+
+        serverSocket.Listen(11);
+
+        Console.WriteLine($"\n\nСервер запущен, он ожидает 10 подключения\n\n");
+
+
+        // чтобы он зависал
+        // заставляем сервер бесконечно ожидать подключений от клиентов
+        // без while (true) сервер бы заканчивал работу после первого же подключения
+        while (true)
+        {
+            Socket clientSocket = serverSocket.Accept();
+            Console.WriteLine($"\nНовый клиент подключился {clientSocket.RemoteEndPoint}\n");
+
+            ConnectedClientInfo client = new ConnectedClientInfo { socket = clientSocket };
+
+            client.thread = new Thread(() => AcceptedClientsHandler(client));
+            client.thread.Start();
+            clients.Add(client);
+
+        }
+
+    }
+
+
+    static void AcceptedClientsHandler(ConnectedClientInfo currentClient)
+    {
+        Socket socket = currentClient.socket;
+
+        try
+        {
+            byte[] bytes = new byte[1024];
+            int bytesRead = socket.Receive(bytes);
+
+            var login = Encoding.UTF8.GetString(bytes, 0, bytesRead);
+            currentClient.login = login;
+
+            Console.WriteLine($"\nКлиент {currentClient.login} успешно подключился!");
+
+            while (true)
+            {
+                // прием сообщений от клиента
+                int bytesReadMsg = socket.Receive(bytes);
+
+                // без этого, если в клиентском файле ввести "-1" для выхода из отправки сообщений,
+                // этот цикл записывает до бесконечности последнее сообщение
+                if (bytesReadMsg <= 0)
+                {
+                    Console.WriteLine($"\nКлиент {currentClient.login} отключился");
+                    break;
+                }
+
+                string message = Encoding.UTF8.GetString(bytes, 0, bytesReadMsg); // здесь была у меня ошибка, поэтому записывался не весь текст, а только первые 4 символа сообщения клиента: было bytesRead
+                Console.WriteLine($"{currentClient.login}: {message}");
+
+                var messageRecord = new MessageRecord(currentClient.login, message);
+                allClientsMessages.Add(messageRecord);
+                SaveClientsMsgTXT();
+
+            }
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"\nОшибка с клиентом {currentClient.login}: {ex.Message}");
+        }
+        finally
+        {
+            socket.Shutdown(SocketShutdown.Both);
+            socket.Close();
+        }
+
+    }
+
+
+    static void SaveClientsMsgTXT()
+    {
+        try
+        {
+            using (StreamWriter writer = new StreamWriter("clients_messages.txt", false, Encoding.UTF8))
+            {
+                foreach (var message in allClientsMessages)
+                {
+                    writer.WriteLine($"{message.login}:\n\t | {message.messageNew} | {message.ReceivedDate: dd-MM-yyyy HH:mm:ss} |");
+                }
+            }
+
+            Console.WriteLine($"\nВ файле clients_messages.txt записано {allClientsMessages.Count} сообщений от клиентов");
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"\nОшибка сохранения сообщений от клиентов в clients_messages.txt: {ex.Message}");
+        }
+
+    }
+
+
+
+    // дополнительно создала метод по чтению сообщений клиентов из файла
+    static void LoadClientsMsgTXT()
+    {
+        try
+        {
+            if (!File.Exists("clients_messages.txt"))
+            {
+                Console.WriteLine("\nФайл clients_messages.txt с сообщениями клиентов не существует!");
+                Console.WriteLine("При поступлении первого сообщения от клиента будет создан файл clients_messages.txt для записей сообщений от клиентов");
+                return;
+            }            
+
+            using (StreamReader reader = new StreamReader("clients_messages.txt", Encoding.UTF8))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    Console.WriteLine(line);
+                }
+            }
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"\nОшибка при чтении файла (clients_messages.txt): {ex.Message}");
+        }
+
+    }
+
+}
+
+
+

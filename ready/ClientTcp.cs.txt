@@ -1,0 +1,80 @@
+
+// Клиент
+
+
+
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+
+class ClientTcp
+{
+    static Socket clientSocket;
+    static string Login;
+
+    static void Main()
+    {
+        Console.InputEncoding = Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+        Console.WriteLine("\n\n-=Client PROJECT=-\n\n");
+
+        Console.WriteLine("\nНапишите Логин:");
+        Login = Console.ReadLine();
+
+        clientSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        //IPEndPoint serverEndPoint = new IPEndPoint(IPAddress.Parse("46.191.235.28"), 8888);
+
+        //// ip моего ноута = 192.168.56.1
+        //IPEndPoint serverEndPoint = new IPEndPoint(IPAddress.Parse("192.168.56.1"), 8888);
+
+        //// "127.0.0.1" -> прямая альтернатива понятия LOCALHOST. В виде цифр (можно использовать если на компе включен VPN)
+        IPEndPoint serverEndPoint = new IPEndPoint(IPAddress.Parse("127.0.0.1"), 8888);
+
+        try
+        {
+            clientSocket.Connect(serverEndPoint);
+            Console.WriteLine("\nПодключение к серверу успешно!\n");
+
+            // отправка логина на сервер
+            byte[] loginData = Encoding.UTF8.GetBytes(Login);
+            clientSocket.Send(loginData);
+
+            while (true)
+            {
+                Console.WriteLine("\nНапишите сообщение или -1 для выхода из консоли: ");
+                string Message = Console.ReadLine();
+
+                if (Message == "-1")
+                {
+                    break;
+                }
+                else
+                {
+                    // отправка сообщений на сервер
+                    byte[] messageData = Encoding.UTF8.GetBytes(Message);
+                    clientSocket.Send(messageData);
+
+                    Console.WriteLine("\nСообщение отправлено на сервер\n");
+                }
+                                
+            }
+
+            Console.WriteLine("\nДанные отправлены\n");
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            clientSocket.Shutdown(SocketShutdown.Both);
+            clientSocket.Close();
+
+            Console.ReadKey();
+        }
+
+    }
+
+}
